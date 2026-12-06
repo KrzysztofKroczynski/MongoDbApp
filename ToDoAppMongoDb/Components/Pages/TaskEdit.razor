@@ -1,0 +1,145 @@
+@page "/tasks/new"
+@page "/tasks/{Id}"
+@inject ITaskRepository Repo
+@inject NavigationManager Nav
+@implements IDisposable
+@inject ILogger<TaskEdit> Log
+@inject ITaskChangeFeed ChangeFeed
+
+<PageTitle>@(_isNew ? "New task" : "Edit task")</PageTitle>
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="">Tasks</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@(_isNew ? "New" : "Edit")</li>
+    </ol>
+</nav>
+
+@if (_notFound)
+{
+    <div class="alert alert-warning">
+        Task not found. It may have been deleted. <a href="" class="alert-link">Back to tasks</a>
+    </div>
+}
+else if (_model is null)
+{
+    <p class="text-body-secondary">@(_error ?? "Loading…")</p>
+}
+else
+{
+    <EditForm Model="_model" OnValidSubmit="SaveAsync" class="task-form">
+        <DataAnnotationsValidator/>
+
+        @if (_changedElsewhere is { } kind)
+        {
+            <div class="alert alert-warning d-flex align-items-center gap-2">
+                <span class="me-auto">
+                    @(kind == TaskChangeKind.Deleted
+                        ? "This task was just deleted by someone else."
+                        : "This task was just changed by someone else. Saving now would fail — load the latest version first.")
+                </span>
+                @if (kind != TaskChangeKind.Deleted)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ReloadAsync">Load latest</button>
+                }
+            </div>
+        }
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger d-flex align-items-center gap-2">
+                <span class="me-auto">@_error</span>
+                @if (_conflict)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ReloadAsync">Reload latest</button>
+                }
+            </div>
+        }
+        <ValidationSummary class="text-danger small"/>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label d-block">Type</label>
+                    <div class="btn-group flex-wrap" role="group" aria-label="Task type">
+                        @foreach (var t in Enum.GetValues<TaskType>())
+                        {
+                            var type = t;
+                            <input type="radio" class="btn-check" name="task-type" id="type-@type" autocomplete="off"
+                                   checked="@(_model.Type == type)" @onchange="() => _model.Type = type"/>
+                            <label class="btn btn-outline-primary" for="type-@type">@type.Label()</label>
+                        }
+                    </div>
+                    <div class="form-text">@TypeHint(_model.Type)</div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label">Title *</label>
+                        <InputText class="form-control" @bind-Value="_model.Title" autofocus/>
+                        <ValidationMessage For="() => _model.Title"/>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Status</label>
+                        <InputSelect class="form-select" @bind-Value="_model.Status">
+                            @foreach (var s in Enum.GetValues<TodoStatus>())
+                            {
+                                <option value="@s">@s.Label()</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Description</label>
+                        <InputTextArea class="form-control" rows="3" @bind-Value="_model.Description"/>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Categories</label>
+                        <CategoryInput @bind-Value="_model.Categories" Suggestions="_categories"/>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header small fw-semibold">@_model.Type.Label() fields</div>
+            <div class="card-body">
+                <TaskTypeFields Model="_model" Projects="_projects"/>
+            </div>
+        </div>
+
+        <div class="card mb-3 private-card @(_model.IsPrivate ? "is-private" : "")">
+            <div class="card-body d-flex align-items-start gap-3">
+                <div class="form-check form-switch mb-0 flex-grow-1">
+                    <input class="form-check-input" type="checkbox" role="switch" id="is-private" @bind="_model.IsPrivate"/>
+                    <label class="form-check-label fw-semibold" for="is-private">🔒 Private task</label>
+                    <div class="form-text mt-1">
+                        Stored on the separate private shard and excluded from statistics unless explicitly included.
+                        @if (!_model.IsNew && _model.Visibility != _originalVisibility)
+                        {
+                            <strong class="d-block text-body mt-1">
+                                Saving will move this task to the @(_model.IsPrivate ? "private" : "public") shard.
+                            </strong>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header small fw-semibold">Custom fields</div>
+            <div class="card-body">
+                <CustomFieldsEditor Rows="_model.CustomFields"/>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 align-items-center">
+            <button type="submit" class="btn btn-primary" disabled="@_saving">@(_saving ? "Saving…" : "Save")</button>
+            <a class="btn btn-outline-secondary" href="">Cancel</a>
+            @if (!_isNew)
+            {
+                <span class="small text-body-secondary ms-auto">
+                    Created @_model.CreatedAt.ToLocalTime().ToString("g") · version @_model.Version
+                </span>
+            }
+        </div>
+    </EditForm>
+}

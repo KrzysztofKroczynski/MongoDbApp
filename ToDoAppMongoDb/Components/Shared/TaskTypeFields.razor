@@ -1,0 +1,89 @@
+@using ToDoAppMongoDb.Components.Models
+@using ToDoAppMongoDb.Domain
+@* Renders only the inputs relevant for the selected task type. Must be placed inside an EditForm. *@
+
+@switch (Model.Type)
+{
+    case TaskType.Simple:
+        <p class="text-body-secondary small mb-0">Simple tasks have no extra fields.</p>
+        break;
+
+    case TaskType.Deadline:
+        <div class="row g-3">
+            <div class="col-sm-4">
+                <label class="form-label">Due date *</label>
+                <InputDate class="form-control" @bind-Value="Model.DueDate"/>
+                <ValidationMessage For="() => Model.DueDate"/>
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label">Priority</label>
+                <PrioritySelect @bind-Value="Model.Priority"/>
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label">Reminder</label>
+                <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="Model.ReminderAt"/>
+            </div>
+        </div>
+        break;
+
+    case TaskType.Project:
+        <div class="row g-3">
+            <div class="col-sm-6">
+                <label class="form-label">Project *</label>
+                <InputText class="form-control" list="project-list" @bind-Value="Model.Project"/>
+                <datalist id="project-list">
+                    @foreach (var p in Projects)
+                    {
+                        <option value="@p"></option>
+                    }
+                </datalist>
+                <ValidationMessage For="() => Model.Project"/>
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label">Priority</label>
+                <PrioritySelect @bind-Value="Model.Priority"/>
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label">Due date</label>
+                <InputDate class="form-control" @bind-Value="Model.DueDate"/>
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label">Estimated hours</label>
+                <InputNumber class="form-control" step="0.5" min="0" @bind-Value="Model.EstimatedHours"/>
+                <ValidationMessage For="() => Model.EstimatedHours"/>
+            </div>
+        </div>
+        break;
+
+    case TaskType.Checklist:
+        <label class="form-label">Items *</label>
+        @for (var i = 0; i < Model.Items.Count; i++)
+        {
+            var index = i;
+            var item = Model.Items[index];
+            <div class="input-group input-group-sm mb-1">
+                <div class="input-group-text">
+                    <input type="checkbox" class="form-check-input mt-0" @bind="item.Done" aria-label="Done"/>
+                </div>
+                <input class="form-control" placeholder="Item" @bind="item.Text"/>
+                <button type="button" class="btn btn-outline-secondary" title="Move up" disabled="@(index == 0)" @onclick="() => Move(index, -1)">↑</button>
+                <button type="button" class="btn btn-outline-secondary" title="Move down" disabled="@(index == Model.Items.Count - 1)" @onclick="() => Move(index, 1)">↓</button>
+                <button type="button" class="btn btn-outline-danger" title="Remove" @onclick="() => Model.Items.RemoveAt(index)">✕</button>
+            </div>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Model.Items.Add(new ChecklistRow())">+ Add item</button>
+        <ValidationMessage For="() => Model.Items"/>
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired] public TaskFormModel Model { get; set; } = default!;
+    [Parameter] public IReadOnlyList<string> Projects { get; set; } = [];
+
+    private void Move(int index, int delta)
+    {
+        var target = index + delta;
+        if (target < 0 || target >= Model.Items.Count) return;
+        (Model.Items[index], Model.Items[target]) = (Model.Items[target], Model.Items[index]);
+    }
+}

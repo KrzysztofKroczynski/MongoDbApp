@@ -1,0 +1,30 @@
+<div class="col-6 col-md">
+    <div class="card stat-tile h-100 @(Tone is null ? "" : $"border-{Tone}") @(Changed ? "just-changed" : "")">
+        <div class="card-body">
+            <div class="small text-body-secondary">@Label</div>
+            <div class="fs-3 fw-semibold @(Tone is null ? "" : $"text-{Tone}")">
+                @if (Href is null)
+                {
+                    @Value
+                }
+                else
+                {
+                    <a class="stretched-link text-reset text-decoration-none" href="@Href">@Value</a>
+                }
+            </div>
+            @if (Note is not null)
+            {
+                <div class="small text-body-secondary">@Note</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string? Tone { get; set; }
+    [Parameter] public bool Changed { get; set; }
+}

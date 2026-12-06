@@ -1,0 +1,126 @@
+# Task planner: Blazor app + sharded MongoDB cluster (1 config server, 2 single-member shards, 1 mongos router).
+# Run on any machine with Docker:  docker compose up -d --build   →  http://localhost:8080 and http://localhost:8081
+#
+#   app-a, app-b ──► mongos (localhost:27018) ──┬──► shard-public  (rsPublic,  zone PUBLIC)  : public tasks
+#                                      └──► shard-private (rsPrivate, zone PRIVATE) : private tasks only
+#
+# Zone sharding on shard key { visibility: 1, _id: 1 } pins every private task to shard-private.
+# Shards must be replica sets; here each has one member (no failover, enough for data placement).
+# No authentication: only mongos is published, and only on 127.0.0.1.
+
+x-mongod: &mongod
+  image: mongo:8.0
+  restart: unless-stopped
+
+services:
+  config:
+    <<: *mongod
+    container_name: todoapp-cfg
+    command: ["mongod", "--configsvr", "--replSet", "cfgRS", "--port", "27017", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes:
+      - todoapp-cfg-data:/data/configdb
+    healthcheck:
+      # Initiates the replica set on first run, healthy once this member is primary.
+      test: ["CMD", "mongosh", "--quiet", "--eval",
+             "try { rs.status() } catch (e) { rs.initiate({ _id: 'cfgRS', configsvr: true, members: [{ _id: 0, host: 'config:27017' }] }) } quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  shard-public:
+    <<: *mongod
+    container_name: todoapp-shard-public
+    command: ["mongod", "--shardsvr", "--replSet", "rsPublic", "--port", "27017", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25",
+              "--setParameter", "periodicNoopIntervalSecs=1"]   # change stream latency, see DESIGN.md §15
+    volumes:
+      - todoapp-shard-public-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval",
+             "try { rs.status() } catch (e) { rs.initiate({ _id: 'rsPublic', members: [{ _id: 0, host: 'shard-public:27017' }] }) } quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  shard-private:
+    <<: *mongod
+    container_name: todoapp-shard-private
+    command: ["mongod", "--shardsvr", "--replSet", "rsPrivate", "--port", "27017", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25",
+              "--setParameter", "periodicNoopIntervalSecs=1"]   # change stream latency, see DESIGN.md §15
+    volumes:
+      - todoapp-shard-private-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval",
+             "try { rs.status() } catch (e) { rs.initiate({ _id: 'rsPrivate', members: [{ _id: 0, host: 'shard-private:27017' }] }) } quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  mongos:
+    <<: *mongod
+    container_name: todoapp-mongos
+    command: ["mongos", "--configdb", "cfgRS/config:27017", "--port", "27017", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27018:27017"   # the only entry point for the app
+    volumes:
+      - ./scripts:/scripts:ro     # docker exec todoapp-mongos mongosh --quiet /scripts/cluster-check.js
+    depends_on:
+      config: { condition: service_healthy }
+      shard-public: { condition: service_healthy }
+      shard-private: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  # One-shot: registers shards, zones and shards the tasks collection. Idempotent.
+  mongo-init:
+    build: ./docker/mongo-init           # TypeScript, compiled with tsc --strict during the image build
+    image: todoapp-mongo-init
+    container_name: todoapp-mongo-init
+    restart: "no"
+    depends_on:
+      mongos: { condition: service_healthy }
+    environment:
+      MONGOS_URI: "mongodb://mongos:27017"
+
+  # The Blazor app, twice: two identical but separate instances (own process, own change stream) on one database.
+  # Edit a task in one browser tab and watch it appear in the other → live updates go through MongoDB, not the app.
+  #   app-a → http://localhost:8080  (blue header)      app-b → http://localhost:8081  (orange header)
+  app-a:
+    build: .
+    image: todoapp-web
+    container_name: todoapp-web-a
+    restart: unless-stopped
+    depends_on:
+      mongo-init: { condition: service_completed_successfully }
+    environment: &app-env
+      ASPNETCORE_ENVIRONMENT: Production
+      Mongo__ConnectionString: "mongodb://mongos:27017/?serverSelectionTimeoutMS=5000"
+      Mongo__Database: todoapp
+      Mongo__TasksCollection: tasks
+      Mongo__SeedDemoData: "true"      # demo data on first start (only when the collection is empty)
+      Instance__Name: "Instance A"
+      Instance__Color: "#2563eb"
+    ports:
+      - "8080:8080"                    # http://localhost:8080
+
+  app-b:
+    image: todoapp-web                 # same image as app-a, built once
+    pull_policy: never                 # local image only (built by app-a), never from a registry
+    container_name: todoapp-web-b
+    restart: unless-stopped
+    depends_on:
+      app-a: { condition: service_started }   # app-a seeds; starting after it avoids a double seed
+    environment:
+      <<: *app-env
+      Mongo__SeedDemoData: "false"
+      Instance__Name: "Instance B"
+      Instance__Color: "#ea580c"
+    ports:
+      - "8081:8080"                    # http://localhost:8081
+
+volumes:
+  todoapp-cfg-data:
+  todoapp-shard-public-data:
+  todoapp-shard-private-data:

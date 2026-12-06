@@ -1,0 +1,18 @@
+{
+  "name": "todoapp-cluster-setup",
+  "private": true,
+  "description": "Sets up the sharded MongoDB cluster (shards, zones, sharded tasks collection). Run by the mongo-init container.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/init-cluster.js"
+  },
+  "dependencies": {
+    "mongodb": "6.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.6",
+    "typescript": "5.7.3"
+  }
+}

@@ -1,0 +1,79 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ToDoAppMongoDb", "ToDoAppMongoDb\ToDoAppMongoDb.csproj", "{7DB59673-DFFD-4A90-B184-701159752473}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ToDoAppMongoDb.Tests", "ToDoAppMongoDb.Tests\ToDoAppMongoDb.Tests.csproj", "{C45EEFF8-71BF-477C-A962-D35618DD6278}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{EE5D0AD4-6376-4B5B-8ABA-D20E6EA582EF}"
+	ProjectSection(SolutionItems) = preProject
+		DESIGN.md = DESIGN.md
+		docker-compose.yml = docker-compose.yml
+		Dockerfile = Dockerfile
+		.dockerignore = .dockerignore
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docker", "docker", "{D11E1A47-B82D-4EA9-A9FC-000F9714565F}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "mongo-init", "mongo-init", "{20A0E228-3AA1-42E8-80BF-854B31CC218F}"
+	ProjectSection(SolutionItems) = preProject
+		docker\mongo-init\Dockerfile = docker\mongo-init\Dockerfile
+		docker\mongo-init\.dockerignore = docker\mongo-init\.dockerignore
+		docker\mongo-init\package.json = docker\mongo-init\package.json
+		docker\mongo-init\package-lock.json = docker\mongo-init\package-lock.json
+		docker\mongo-init\tsconfig.json = docker\mongo-init\tsconfig.json
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{1CD731E4-0662-4CE7-B8D5-CEA99F4ACC6F}"
+	ProjectSection(SolutionItems) = preProject
+		docker\mongo-init\src\cluster.ts = docker\mongo-init\src\cluster.ts
+		docker\mongo-init\src\init-cluster.ts = docker\mongo-init\src\init-cluster.ts
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{0FB8CEB4-3EEC-4F9B-87A7-522576BDF4DC}"
+	ProjectSection(SolutionItems) = preProject
+		scripts\cluster-check.js = scripts\cluster-check.js
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7DB59673-DFFD-4A90-B184-701159752473}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Debug|x64.Build.0 = Debug|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Debug|x86.Build.0 = Debug|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Release|x64.ActiveCfg = Release|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Release|x64.Build.0 = Release|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Release|x86.ActiveCfg = Release|Any CPU
+		{7DB59673-DFFD-4A90-B184-701159752473}.Release|x86.Build.0 = Release|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Debug|x64.Build.0 = Debug|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Debug|x86.Build.0 = Debug|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Release|x64.ActiveCfg = Release|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Release|x64.Build.0 = Release|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Release|x86.ActiveCfg = Release|Any CPU
+		{C45EEFF8-71BF-477C-A962-D35618DD6278}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{20A0E228-3AA1-42E8-80BF-854B31CC218F} = {D11E1A47-B82D-4EA9-A9FC-000F9714565F}
+		{1CD731E4-0662-4CE7-B8D5-CEA99F4ACC6F} = {20A0E228-3AA1-42E8-80BF-854B31CC218F}
+	EndGlobalSection
+EndGlobal

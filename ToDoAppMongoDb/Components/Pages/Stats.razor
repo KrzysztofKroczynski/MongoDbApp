@@ -1,0 +1,199 @@
+@page "/stats"
+@inject IStatsService StatsService
+@implements IDisposable
+@inject ILogger<Stats> Log
+@inject ITaskChangeFeed ChangeFeed
+
+<PageTitle>Statistics</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center gap-3 mb-1">
+    <h1 class="h3 mb-0 me-auto">Statistics</h1>
+    <div class="form-check form-switch private-switch mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="stats-private"
+               @bind="_includePrivate" @bind:after="LoadAsync" disabled="@_loading"/>
+        <label class="form-check-label" for="stats-private">🔒 Include private tasks</label>
+    </div>
+    <button class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync" disabled="@_loading">Refresh</button>
+</div>
+<p class="small text-body-secondary mb-3">
+    @if (_includePrivate)
+    {
+        <span>Including private tasks — queries run on <strong>both shards</strong>.</span>
+    }
+    else
+    {
+        <span>Public tasks only — queries are routed to the <strong>public shard</strong>; private tasks are never read.</span>
+    }
+</p>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else if (_report is null)
+{
+    <p class="text-body-secondary">Loading…</p>
+}
+else
+{
+    var d = _report.Dashboard;
+
+    @* --- headline counters ($facet) --- *@
+    <div class="row g-3 mb-4">
+        <StatTile Label="All tasks" Value="@d.Total.ToString()" Href="@ListUrl("")" Changed="@Changed("total")" />
+        <StatTile Label="Open" Value="@((d.Total - d.ByStatus.GetValueOrDefault(nameof(TodoStatus.Done))).ToString())" Note="to do + in progress" Href="@ListUrl(OpenQuery)" Changed="@Changed("open")" />
+        <StatTile Label="Overdue" Value="@d.Overdue.ToString()" Href="@ListUrl("overdue=true")" Tone="@(d.Overdue > 0 ? "danger" : null)" Changed="@Changed("overdue")" />
+        <StatTile Label="Due in 7 days" Value="@d.DueNext7Days.ToString()" Href="@ListUrl(DueNext7DaysQuery())" Changed="@Changed("due7")" />
+        <StatTile Label="Average priority" Value="@(d.AvgPriority?.ToString("0.00") ?? "–")" Note="@($"over {d.TasksWithPriority} tasks with priority")" Href="@ListUrl("pmin=1")" Changed="@Changed("avg")" />
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header fw-semibold">By status</div>
+                <div class="card-body">
+                    @foreach (var s in Enum.GetValues<TodoStatus>())
+                    {
+                        var n = d.ByStatus.GetValueOrDefault(s.ToString());
+                        <BarRow Label="@s.Label()" Value="n" Max="d.Total" Href="@ListUrl($"status={s}")" Changed="@Changed($"status:{s}")" />
+                    }
+                </div>
+            </section>
+        </div>
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header fw-semibold">By type</div>
+                <div class="card-body">
+                    @foreach (var t in Enum.GetValues<TaskType>())
+                    {
+                        var n = d.ByType.GetValueOrDefault(t.ToDiscriminator());
+                        <BarRow Label="@t.Label()" Value="n" Max="d.Total" Href="@ListUrl($"type={t}")" Changed="@Changed($"type:{t.ToDiscriminator()}")" />
+                    }
+                </div>
+            </section>
+        </div>
+
+        @* --- tasks per project ($match → $group → $sort) --- *@
+        <div class="col-12">
+            <section class="card">
+                <div class="card-header fw-semibold">Projects</div>
+                @if (_report.Projects.Count == 0)
+                {
+                    <div class="card-body text-body-secondary">No project tasks yet.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table mb-0 align-middle">
+                            <thead>
+                            <tr>
+                                <th>Project</th>
+                                <th class="text-end">Tasks</th>
+                                <th class="text-end">Done</th>
+                                <th style="width: 30%">Progress</th>
+                                <th class="text-end">Avg priority</th>
+                                <th class="text-end">Est. hours</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var p in _report.Projects)
+                            {
+                                <tr class="@(Changed($"project:{p.Project}") ? "just-changed" : "")">
+                                    <td><a href="@ListUrl($"type=Project&project={Uri.EscapeDataString(p.Project)}")">@p.Project</a></td>
+                                    <td class="text-end">@p.Total</td>
+                                    <td class="text-end">@p.Done</td>
+                                    <td>
+                                        <div class="progress" role="progressbar" aria-label="@p.Project progress" aria-valuenow="@p.PercentDone" aria-valuemin="0" aria-valuemax="100">
+                                            <div class="progress-bar bg-success" style="width: @(p.PercentDone)%">@p.PercentDone%</div>
+                                        </div>
+                                    </td>
+                                    <td class="text-end">@(p.AvgPriority?.ToString("0.00") ?? "–")</td>
+                                    <td class="text-end">@p.Hours.ToString("0.#")</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </div>
+
+        @* --- avg priority per category ($unwind → $group) --- *@
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header fw-semibold">Average priority by category</div>
+                <div class="card-body">
+                    @if (_report.PriorityByCategory.Count == 0)
+                    {
+                        <span class="text-body-secondary">No prioritized tasks.</span>
+                    }
+                    @foreach (var c in _report.PriorityByCategory)
+                    {
+                        <BarRow Label="@c.Category" Value="c.AvgPriority" Max="5" Format="0.00"
+                                Note="@($"{c.Count} task(s)")" Href="@ListUrl($"cat={Uri.EscapeDataString(c.Category)}&pmin=1")" Changed="@Changed($"prio:{c.Category}")" />
+                    }
+                    <p class="small text-body-secondary mt-2 mb-0">Only deadline and project tasks have a priority. A task in several categories counts in each.</p>
+                </div>
+            </section>
+        </div>
+
+        @* --- category usage ($sortByCount) --- *@
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header fw-semibold">Tasks per category</div>
+                <div class="card-body">
+                    @{ var maxUsage = _report.CategoryUsage.Count == 0 ? 1 : _report.CategoryUsage.Max(x => x.Count); }
+                    @foreach (var c in _report.CategoryUsage)
+                    {
+                        <BarRow Label="@c.Category" Value="c.Count" Max="maxUsage" Href="@ListUrl($"cat={Uri.EscapeDataString(c.Category)}")" Changed="@Changed($"usage:{c.Category}")" />
+                    }
+                </div>
+            </section>
+        </div>
+
+        @* --- completed per week ($dateTrunc) --- *@
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header fw-semibold">Completed per week</div>
+                <div class="card-body">
+                    @{ var maxWeek = Math.Max(1, _report.CompletedPerWeek.Max(w => w.Count)); }
+                    <div class="week-chart" role="img" aria-label="Completed tasks per week, last 8 weeks">
+                        @foreach (var w in _report.CompletedPerWeek)
+                        {
+                            <div class="week-col @(Changed(WeekKey(w)) ? "just-changed" : "")" title="Week of @w.WeekStart.ToString("yyyy-MM-dd"): @w.Count completed">
+                                <div class="week-value">@w.Count</div>
+                                <div class="week-bar" style="height: @(Math.Round(100.0 * w.Count / maxWeek))%"></div>
+                                <div class="week-label">@w.WeekStart.ToString("dd.MM")</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        @* --- checklist progress ($filter/$size on embedded array) --- *@
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header fw-semibold">Checklists</div>
+                <div class="card-body">
+                    @if (_report.Checklists.Count == 0)
+                    {
+                        <span class="text-body-secondary">No checklists.</span>
+                    }
+                    @foreach (var c in _report.Checklists)
+                    {
+                        <div class="mb-2 checklist-row @(Changed($"checklist:{c.Id}") ? "just-changed" : "")">
+                            <div class="d-flex small">
+                                <a class="me-auto" href="tasks/@c.Id">@c.Title</a>
+                                <span>@c.Done / @c.Total</span>
+                            </div>
+                            <div class="progress" style="height: .5rem" role="progressbar" aria-label="@c.Title progress" aria-valuenow="@c.PercentDone" aria-valuemin="0" aria-valuemax="100">
+                                <div class="progress-bar" style="width: @(c.PercentDone)%"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+        </div>
+    </div>
+}

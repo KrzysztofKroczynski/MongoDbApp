@@ -1,0 +1,18 @@
+@inherits InputBase<int>
+
+<select class="form-select @CssClass" @bind="CurrentValueAsString" @attributes="AdditionalAttributes">
+    @for (var p = 1; p <= 5; p++)
+    {
+        <option value="@p">@p – @Display.PriorityLabel(p)</option>
+    }
+</select>
+
+@code {
+    protected override bool TryParseValueFromString(string? value, out int result, out string validationErrorMessage)
+    {
+        validationErrorMessage = "";
+        if (int.TryParse(value, out result) && result is >= 1 and <= 5) return true;
+        validationErrorMessage = "Priority must be 1–5.";
+        return false;
+    }
+}

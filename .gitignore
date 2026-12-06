@@ -1,0 +1,24 @@
+# .NET build output
+bin/
+obj/
+TestResults/
+
+# IDE / user-specific
+.idea/
+.vs/
+.vscode/
+*.user
+*.suo
+*.DotSettings.user
+
+# Node (docker/mongo-init)
+docker/mongo-init/node_modules/
+docker/mongo-init/dist/
+
+# Local tooling config
+.claude/settings.local.json
+.mcp.json
+
+# OS
+.DS_Store
+Thumbs.db

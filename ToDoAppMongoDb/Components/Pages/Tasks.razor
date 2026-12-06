@@ -1,0 +1,287 @@
+@page "/"
+@page "/tasks"
+@using System.Globalization
+@implements IDisposable
+@inject ITaskRepository Repo
+@inject NavigationManager Nav
+@inject ILogger<Tasks> Log
+@inject ITaskChangeFeed ChangeFeed
+
+<PageTitle>Tasks</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">Tasks</h1>
+        <div class="page-subtitle">
+            @if (_result is not null)
+            {
+                @(_result.Total == 1 ? "1 task" : $"{_result.Total} tasks")
+                @if (_f.HasAny) { <span> matching your filters</span> }
+            }
+            else
+            {
+                <span>&nbsp;</span>
+            }
+        </div>
+    </div>
+</div>
+
+@* ---------------- Toolbar ---------------- *@
+<section class="toolbar" aria-label="Search and filters">
+    <div class="toolbar-row">
+        <div class="search-box">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" class="form-control" placeholder="Search titles, descriptions, categories, custom fields…"
+                   aria-label="Search tasks"
+                   @bind="_f.Text" @bind:event="oninput" @bind:after="OnTextChanged"/>
+        </div>
+
+        <select class="form-select toolbar-select" aria-label="Task type" @bind="_f.Type" @bind:after="Apply">
+            <option value="">All types</option>
+            @foreach (var t in Enum.GetValues<TaskType>())
+            {
+                <option value="@t">@t.Label()</option>
+            }
+        </select>
+
+        <select class="form-select toolbar-select" aria-label="Sort order" @bind="_f.Sort" @bind:after="Apply">
+            <option value="@TaskSort.DueDateAsc">Sort: Due date</option>
+            <option value="@TaskSort.PriorityDesc">Sort: Priority</option>
+            <option value="@TaskSort.CreatedDesc">Sort: Newest</option>
+            <option value="@TaskSort.TitleAsc">Sort: Title</option>
+        </select>
+
+        <button type="button" class="btn btn-filter @(_showMore ? "active" : "")" aria-expanded="@_showMore"
+                @onclick="() => _showMore = !_showMore">
+            <i class="bi bi-sliders2"></i>
+            <span>Filters</span>
+            @if (_f.AdvancedCount > 0)
+            {
+                <span class="filter-count">@_f.AdvancedCount</span>
+            }
+        </button>
+    </div>
+
+    <div class="toolbar-row toolbar-row-secondary">
+        <div class="segmented" role="group" aria-label="Status">
+            <button type="button" class="@(_f.Statuses.Count == 0 ? "active" : "")" @onclick="ClearStatuses">All</button>
+            @foreach (var s in Enum.GetValues<TodoStatus>())
+            {
+                var status = s;
+                <button type="button" class="@(_f.Statuses.Contains(status) ? "active" : "")" aria-pressed="@_f.Statuses.Contains(status)"
+                        @onclick="() => ToggleStatus(status)">
+                    <i class="bi @StatusIcon(status) status-ico-@status"></i>@status.Label()
+                </button>
+            }
+        </div>
+
+        <div class="form-check form-switch private-switch mb-0" title="Private tasks live on a separate shard">
+            <input class="form-check-input" type="checkbox" role="switch" id="include-private"
+                   @bind="_f.IncludePrivate" @bind:after="Apply"/>
+            <label class="form-check-label" for="include-private">🔒 Include private</label>
+        </div>
+
+        @if (_f.HasAny)
+        {
+            <button type="button" class="btn btn-link btn-sm text-decoration-none ms-auto clear-link" @onclick="Clear">
+                <i class="bi bi-x-circle"></i> Clear all
+            </button>
+        }
+    </div>
+
+    @if (_categories.Count > 0)
+    {
+        <div class="chip-row" role="group" aria-label="Categories">
+            <span class="chip-row-label"><i class="bi bi-tags"></i></span>
+            @foreach (var c in _categories)
+            {
+                var selected = _f.Categories.Contains(c);
+                <button type="button" class="chip @(selected ? "selected" : "")" aria-pressed="@selected"
+                        @onclick="() => ToggleCategory(c)">
+                    @if (selected) { <i class="bi bi-check2"></i> }@c
+                </button>
+            }
+            @if (_f.Categories.Count > 1)
+            {
+                <div class="segmented segmented-sm ms-1" role="group" aria-label="Category match mode">
+                    <button type="button" class="@(!_f.MatchAll ? "active" : "")" @onclick="() => SetMatchAll(false)">any</button>
+                    <button type="button" class="@(_f.MatchAll ? "active" : "")" @onclick="() => SetMatchAll(true)">all</button>
+                </div>
+            }
+        </div>
+    }
+
+    @if (_showMore)
+    {
+        <div class="advanced">
+            <div class="advanced-field">
+                <label class="form-label" for="f-prio-min">Priority</label>
+                <div class="d-flex align-items-center gap-2">
+                    <select id="f-prio-min" class="form-select form-select-sm" aria-label="Minimum priority" @bind="_f.MinPriority" @bind:after="Apply">
+                        <option value="">Min</option>
+                        @for (var p = 1; p <= 5; p++) { <option value="@p">@p · @Display.PriorityLabel(p)</option> }
+                    </select>
+                    <span class="text-body-tertiary">–</span>
+                    <select class="form-select form-select-sm" aria-label="Maximum priority" @bind="_f.MaxPriority" @bind:after="Apply">
+                        <option value="">Max</option>
+                        @for (var p = 1; p <= 5; p++) { <option value="@p">@p · @Display.PriorityLabel(p)</option> }
+                    </select>
+                </div>
+            </div>
+            <div class="advanced-field">
+                <label class="form-label" for="f-due-from">Due date</label>
+                <div class="d-flex align-items-center gap-2">
+                    <input id="f-due-from" type="date" class="form-control form-control-sm" aria-label="Due from" @bind="_f.DueFrom" @bind:after="Apply"/>
+                    <span class="text-body-tertiary">–</span>
+                    <input type="date" class="form-control form-control-sm" aria-label="Due to" @bind="_f.DueTo" @bind:after="Apply"/>
+                </div>
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="f-overdue" @bind="_f.Overdue" @bind:after="Apply"/>
+                    <label class="form-check-label small" for="f-overdue">Overdue only</label>
+                </div>
+            </div>
+            <div class="advanced-field">
+                <label class="form-label" for="f-project">Project</label>
+                <select id="f-project" class="form-select form-select-sm" @bind="_f.Project" @bind:after="Apply">
+                    <option value="">Any project</option>
+                    @foreach (var p in _projects) { <option value="@p">@p</option> }
+                </select>
+            </div>
+            <div class="advanced-field">
+                <label class="form-label" for="f-ck">Custom field</label>
+                <div class="input-group input-group-sm">
+                    <input id="f-ck" class="form-control font-monospace" placeholder="name" @bind="_f.CustomKey" @bind:after="Apply"/>
+                    <span class="input-group-text">=</span>
+                    <input class="form-control" placeholder="any value" aria-label="Custom field value" @bind="_f.CustomValue" @bind:after="Apply"/>
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+@* ---------------- Results ---------------- *@
+@if (_error is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2"><i class="bi bi-exclamation-triangle"></i>@_error</div>
+}
+else if (_result is null)
+{
+    <div class="task-list" aria-busy="true">
+        @for (var i = 0; i < 5; i++)
+        {
+            <div class="task-row skeleton"><div class="skeleton-line w-50"></div><div class="skeleton-line w-25"></div></div>
+        }
+    </div>
+}
+else if (_result.Total == 0)
+{
+    <div class="empty-state">
+        <i class="bi bi-inbox"></i>
+        @if (_f.HasAny)
+        {
+            <p>No tasks match these filters.</p>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="Clear">Clear filters</button>
+        }
+        else
+        {
+            <p>No tasks yet.</p>
+            <a class="btn btn-primary btn-sm" href="tasks/new"><i class="bi bi-plus-lg"></i> Create your first task</a>
+        }
+    </div>
+}
+else
+{
+    <ul class="task-list" role="list">
+        @foreach (var t in _result.Items)
+        {
+            var due = DueInfo(t);
+            var isPrivate = t.Visibility == TaskVisibility.Private;
+            <li @key="t.Id" class="task-row @(t.Status == TodoStatus.Done ? "is-done" : "") @(isPrivate ? "is-private" : "") @(_highlighted.Contains(t.Id!) ? "just-changed" : "")">
+                <button type="button" class="status-toggle status-@t.Status"
+                        title="@t.Status.Label() — click to mark as @t.Status.Next().Label()"
+                        aria-label="Status @t.Status.Label(), change to @t.Status.Next().Label()"
+                        @onclick="() => CycleStatus(t)">
+                </button>
+
+                <div class="task-body">
+                    <div class="task-head">
+                        <a class="task-title" href="tasks/@t.Id">@t.Title</a>
+                        @if (isPrivate)
+                        {
+                            <span class="private-tag" title="Stored on the private shard">🔒 Private</span>
+                        }
+                        @if (t.PriorityValue is { } p)
+                        {
+                            <span class="prio prio-@p" title="Priority @p of 5"><i class="bi bi-flag-fill"></i>@Display.PriorityLabel(p)</span>
+                        }
+                    </div>
+
+                    <div class="task-meta">
+                        <span class="type-tag @t.Kind.CssClass()"><i class="bi @TypeIcon(t.Kind)"></i>@t.Kind.Label()</span>
+
+                        @if (due is { } d)
+                        {
+                            <span class="meta @d.Css" title="Due @Display.FormatDate(t.DueDateValue!.Value)"><i class="bi bi-calendar3"></i>@d.Text</span>
+                        }
+                        @if (t is ProjectTask pt)
+                        {
+                            <span class="meta"><i class="bi bi-folder2"></i>@pt.Project</span>
+                            @if (pt.EstimatedHours is { } h)
+                            {
+                                <span class="meta"><i class="bi bi-clock"></i>@h.ToString("0.#", CultureInfo.InvariantCulture) h</span>
+                            }
+                        }
+                        @if (t is ChecklistTask ct && ct.Items.Count > 0)
+                        {
+                            var done = ct.Items.Count(i => i.Done);
+                            <span class="meta"><i class="bi bi-list-check"></i>@done/@ct.Items.Count
+                                <span class="mini-progress"><span style="width: @(100 * done / ct.Items.Count)%"></span></span>
+                            </span>
+                        }
+                        @foreach (var c in t.Categories)
+                        {
+                            <span class="cat-tag">#@c</span>
+                        }
+                        @if (t.Custom is { Count: > 0 })
+                        {
+                            @foreach (var kv in t.Custom)
+                            {
+                                <span class="custom-tag"><span class="k">@kv.Key</span><span class="v">@kv.Value</span></span>
+                            }
+                        }
+                    </div>
+                </div>
+
+                <div class="task-actions">
+                    <a class="icon-btn" href="tasks/@t.Id" title="Edit" aria-label="Edit @t.Title"><i class="bi bi-pencil"></i></a>
+                    <button type="button" class="icon-btn danger" title="Delete" aria-label="Delete @t.Title" @onclick="() => _toDelete = t"><i class="bi bi-trash3"></i></button>
+                </div>
+            </li>
+        }
+    </ul>
+
+    @if (_result.TotalPages > 1)
+    {
+        <nav class="d-flex justify-content-center mt-3" aria-label="Pages">
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item @(_result.Page <= 1 ? "disabled" : "")">
+                    <button class="page-link" aria-label="Previous page" @onclick="() => GoToPage(_result.Page - 1)"><i class="bi bi-chevron-left"></i></button>
+                </li>
+                @for (var i = 1; i <= _result.TotalPages; i++)
+                {
+                    var pageNo = i;
+                    <li class="page-item @(pageNo == _result.Page ? "active" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(pageNo)">@pageNo</button>
+                    </li>
+                }
+                <li class="page-item @(_result.Page >= _result.TotalPages ? "disabled" : "")">
+                    <button class="page-link" aria-label="Next page" @onclick="() => GoToPage(_result.Page + 1)"><i class="bi bi-chevron-right"></i></button>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+<ConfirmDialog Visible="_toDelete is not null" Title="Delete task" ConfirmText="Delete" OnClose="OnDeleteClosed">
+    Delete <strong>@_toDelete?.Title</strong>? This cannot be undone.
+</ConfirmDialog>

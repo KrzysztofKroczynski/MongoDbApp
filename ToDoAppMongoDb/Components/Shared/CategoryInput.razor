@@ -1,0 +1,23 @@
+<div class="category-input">
+    <div class="d-flex flex-wrap gap-1 mb-1">
+        @foreach (var c in Value)
+        {
+            <span class="badge rounded-pill text-bg-light border category-chip">
+                @c
+                <button type="button" class="btn-close btn-close-sm ms-1" aria-label="Remove @c" @onclick="() => Remove(c)"></button>
+            </span>
+        }
+    </div>
+    <div class="input-group input-group-sm">
+        @* form="…" points at a non-existent form: detaches the input from the EditForm so Enter doesn't submit it. *@
+        <input class="form-control" list="@_listId" placeholder="Add category and press Enter" form="no-form"
+               @bind="_draft" @bind:event="oninput" @onkeydown="OnKeyDown"/>
+        <button type="button" class="btn btn-outline-secondary" @onclick="AddDraft">Add</button>
+    </div>
+    <datalist id="@_listId">
+        @foreach (var s in Suggestions.Where(s => !Value.Contains(s)))
+        {
+            <option value="@s"></option>
+        }
+    </datalist>
+</div>

@@ -1,0 +1,22 @@
+@using ToDoAppMongoDb.Components.Models
+@* Key/value editor for user-defined fields, stored in MongoDB as the "custom" sub-document. *@
+
+<div class="custom-fields">
+    @if (Rows.Count == 0)
+    {
+        <div class="text-body-secondary small mb-2">No custom fields. Add any extra information, e.g. <code>location</code>, <code>ticket</code>, <code>reviewer</code>.</div>
+    }
+    @foreach (var row in Rows)
+    {
+        <div class="input-group input-group-sm mb-1">
+            <input class="form-control font-monospace" style="max-width: 14rem" placeholder="name" @bind="row.Key"/>
+            <input class="form-control" placeholder="value" @bind="row.Value"/>
+            <button type="button" class="btn btn-outline-danger" title="Remove field" @onclick="() => Rows.Remove(row)">✕</button>
+        </div>
+    }
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Rows.Add(new CustomFieldRow())">+ Add field</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<CustomFieldRow> Rows { get; set; } = [];
+}

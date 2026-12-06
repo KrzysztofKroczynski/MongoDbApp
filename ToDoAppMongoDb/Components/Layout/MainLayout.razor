@@ -1,0 +1,33 @@
+@inherits LayoutComponentBase
+@inject Microsoft.Extensions.Options.IOptions<InstanceOptions> InstanceOptionsAccessor
+
+<header class="@HeaderClass" style="@HeaderStyle">
+    <div class="app-container d-flex align-items-center gap-3">
+        <a class="brand" href="">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>Task Planner</span>
+        </a>
+        @if (!string.IsNullOrWhiteSpace(Instance.Name))
+        {
+            <span class="instance-badge">@Instance.Name</span>
+        }
+        <nav class="app-nav" aria-label="Main">
+            <NavLink class="app-nav-link" href="" Match="NavLinkMatch.All"><i class="bi bi-list-task"></i><span>Tasks</span></NavLink>
+            <NavLink class="app-nav-link" href="stats"><i class="bi bi-bar-chart-line"></i><span>Statistics</span></NavLink>
+        </nav>
+        <LiveIndicator/>
+        <a class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" href="tasks/new">
+            <i class="bi bi-plus-lg"></i><span class="d-none d-sm-inline">New task</span>
+        </a>
+    </div>
+</header>
+
+<main class="app-container app-main">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

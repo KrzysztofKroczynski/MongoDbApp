@@ -1,0 +1,7 @@
+@implements IDisposable
+@inject ITaskChangeFeed ChangeFeed
+
+<span class="live-indicator ms-auto @(_live ? "on" : "off")"
+      title="@(_live ? "Live: changes made elsewhere appear automatically (MongoDB change stream)" : "Not connected to the change stream")">
+    <span class="dot" aria-hidden="true"></span>@(_live ? "Live" : "Offline")
+</span>

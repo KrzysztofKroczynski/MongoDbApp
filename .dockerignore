@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/.idea/
+**/.vs/
+**/*.user
+**/appsettings.Development.json
+ToDoAppMongoDb.Tests/
+docker/
+scripts/
+*.md
+.git/
